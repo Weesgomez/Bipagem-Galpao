@@ -140,6 +140,8 @@ td input,td select{min-height:36px;padding:4px 8px;font-size:15px;border-width:1
         <div class="total" id="tot">0</div>
         <div class="hint" id="totSub">pacotes</div>
         <div class="bars" id="bars"></div>
+        <h2 style="margin:20px 0 6px;font-size:18px">Por marketplace</h2>
+        <div id="mkt"></div>
       </aside>
     </div>
     <h2 style="margin-top:22px">Últimos bipes</h2>
@@ -152,6 +154,7 @@ td input,td select{min-height:36px;padding:4px 8px;font-size:15px;border-width:1
       <div><label class="f" for="sDe">De</label><input type="date" id="sDe"></div>
       <div><label class="f" for="sAte">Até</label><input type="date" id="sAte"></div>
       <div><label class="f" for="sVend">Vendedor</label><select id="sVend"></select></div>
+      <div><label class="f" for="sMkt">Marketplace</label><select id="sMkt"><option value="">Todos</option><option value="Mercado Livre|Agência">Mercado Livre · Agência</option><option value="Mercado Livre|Flex">Mercado Livre · Flex</option><option value="Shopee|Coleta">Shopee · Coleta</option><option value="Shopee|Entrega direta">Shopee · Entrega direta</option><option>TikTok</option><option>Shein</option><option>Kwai</option></select></div>
       <div><label class="f" for="sBusca">Buscar</label><input id="sBusca" placeholder="Código, pedido, NF, SKU"></div>
       <button id="sIr">Buscar</button>
       <button class="ghost" id="sCsv">Baixar planilha</button>
@@ -327,10 +330,10 @@ $('#vTbl').addEventListener('click',async e=>{
 
 /* ---------- leitura dos códigos ---------- */
 function parse(raw){
-  const t=raw.trim(),r={codigo:t,plataforma:null,sender:'',chave:''};
-  if(t.startsWith('{')){try{const j=JSON.parse(t);if(j&&j.id){r.codigo=String(j.id);r.sender=j.sender_id?String(j.sender_id):'';r.plataforma='Mercado Livre';return r}}catch(e){}}
+  const t=raw.trim(),r={codigo:t,plataforma:null,sender:'',chave:'',modalidade:''};
+  if(t.startsWith('{')){try{const j=JSON.parse(t);if(j&&j.id){r.codigo=String(j.id);r.sender=j.sender_id?String(j.sender_id):'';r.plataforma='Mercado Livre';r.modalidade=(j.sender_id||j.hash_code)?'Flex':'Agência';return r}}catch(e){}}
   const mS=t.match(/sender[\W_]?id\W{1,4}(\d{4,})/i),mI=t.match(/(?:^|[^_a-z])id\W{1,4}(\d{8,})/i);
-  if(mI&&(mS||/hash|security|\Wt\W/i.test(t))){r.codigo=mI[1];r.sender=mS?mS[1]:'';r.plataforma='Mercado Livre';return r}
+  if(mI&&(mS||/hash|security|\Wt\W/i.test(t))){r.codigo=mI[1];r.sender=mS?mS[1]:'';r.plataforma='Mercado Livre';r.modalidade=(mS||/hash/i.test(t))?'Flex':'Agência';return r}
   const u=t.toUpperCase().replace(/\s+/g,'');
   if(/^\d{44}$/.test(u)){r.chave=u;r.codigo=u;return r}
   if(/^BR[A-Z0-9]{10,}$/.test(u)){r.codigo=u;r.plataforma='Shopee';return r}
@@ -342,15 +345,15 @@ function parse(raw){
 let ac=null;
 function beep(ok){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.connect(g);g.connect(ac.destination);o.type='square';o.frequency.value=ok?1250:220;g.gain.value=.08;o.start();o.stop(ac.currentTime+(ok?.09:.45))}catch(e){}}
 
-function tag(p){return p==='Mercado Livre'?'<span class="tag ml">Mercado Livre</span>':p==='Shopee'?'<span class="tag sp">Shopee</span>':p?'<span class="tag">'+esc(p)+'</span>':''}
+function tag(p,m){const t=esc(p||'')+(m?' · '+esc(m):'');return p==='Mercado Livre'?'<span class="tag ml">'+t+'</span>':p==='Shopee'?'<span class="tag sp">'+t+'</span>':p?'<span class="tag">'+t+'</span>':''}
 function show(cls,title,big,s,extra){
   const el=$('#res');el.className='result '+cls;
   let h='<div class="k">'+esc(title)+'</div><div class="big">'+esc(big)+'</div>';
-  if(s)h+='<div class="facts"><span>'+tag(s.plataforma)+'</span><span><span class="k">Código</span><b>'+esc(s.codigo)+'</b></span><span><span class="k">Pedido</span><b>'+esc(s.pedido||'—')+'</b></span><span><span class="k">NF</span><b>'+esc(s.nf||'—')+'</b></span><span><span class="k">Hora</span><b>'+esc(hora(s.saiu_em))+'</b></span>'+(s.sku?'<span><span class="k">SKU</span><b>'+esc(s.sku)+'</b></span>':'')+'</div>';
+  if(s)h+='<div class="facts"><span>'+tag(s.plataforma,s.modalidade)+'</span><span><span class="k">Código</span><b>'+esc(s.codigo)+'</b></span><span><span class="k">Pedido</span><b>'+esc(s.pedido||'—')+'</b></span><span><span class="k">NF</span><b>'+esc(s.nf||'—')+'</b></span><span><span class="k">Hora</span><b>'+esc(hora(s.saiu_em))+'</b></span>'+(s.sku?'<span><span class="k">SKU</span><b>'+esc(s.sku)+'</b></span>':'')+'</div>';
   if(extra)h+='<div class="hint">'+esc(extra)+'</div>';
   if(s&&!s.vendedor&&cls!=='dup'&&vend.length)h+='<div class="k" style="margin-top:6px">De quem é? Toque no nome ou digite o número + Enter</div><div class="row pick">'+vend.map((v,i)=>'<button class="ghost" data-pick="'+i+'">'+(i+1)+' · '+esc(v.nome)+'</button>').join('')+'</div>';
   el.innerHTML=h;
-  if(!$('#cam').hidden){const c=$('#camRes');c.className=cls;c.innerHTML='<div class="k">'+esc(title)+'</div><div class="big">'+esc(big)+'</div>'+(s&&s.sku?'<div class="k">'+esc(s.sku)+'</div>':'')+(s&&!s.vendedor&&cls!=='dup'&&vend.length?'<div class="k" style="margin-top:4px">Vendedor desconhecido: escolha na tela depois de fechar a câmera</div>':'')}
+  if(!$('#cam').hidden){const c=$('#camRes');c.className=cls;c.innerHTML='<div class="k">'+esc(title)+'</div><div class="big">'+esc(big)+'</div>'+(s&&(s.plataforma||s.sku)?'<div class="k">'+esc([s.plataforma,s.modalidade].filter(Boolean).join(' · '))+(s.sku?' — '+esc(s.sku):'')+'</div>':'')+(s&&!s.vendedor&&cls!=='dup'&&vend.length?'<div class="k" style="margin-top:4px">Vendedor desconhecido: escolha na tela depois de fechar a câmera</div>':'')}
 }
 
 async function bipar(raw){
@@ -358,7 +361,7 @@ async function bipar(raw){
   const n=raw.trim();
   if(/^\d{1,2}$/.test(n)&&ultimo&&!ultimo.vendedor&&vend[+n-1]){await setVend(vend[+n-1].nome);return}
   const p=parse(raw);
-  const {data,error}=await sb.rpc('bipar',{p_codigo:p.codigo,p_plataforma:p.plataforma,p_sender:p.sender||null,p_chave:p.chave||null,p_loja:$('#ativo').value||null});
+  const {data,error}=await sb.rpc('bipar',{p_codigo:p.codigo,p_plataforma:p.plataforma,p_sender:p.sender||null,p_chave:p.chave||null,p_loja:$('#ativo').value||null,p_modalidade:p.modalidade||null});
   if(error){beep(false);show('dup','Não salvou',p.codigo,null,'Verifique a internet e bipe de novo. ('+error.message+')');return}
   const s=data.saida;
   if(data.status==='duplicado'){beep(false);show('dup','JÁ BIPADO — não despachar de novo',s.vendedor||s.codigo,s,'Primeira bipagem em '+dataHora(s.saiu_em)+' por '+(s.operador_nome||'—'));return}
@@ -389,12 +392,21 @@ async function carregarHoje(){
   const by={};rows.forEach(s=>{const k=s.vendedor||'';by[k]=(by[k]||0)+1});
   const max=Math.max(1,...Object.values(by));
   $('#bars').innerHTML=Object.keys(by).sort((a,b)=>by[b]-by[a]).map(k=>'<div class="bar'+(k?'':' none')+'"><span>'+esc(k||'Sem vendedor')+'</span><span>'+by[k]+'</span><i><span style="width:'+(by[k]/max*100).toFixed(1)+'%"></span></i></div>').join('')||'<div class="hint">Nada ainda.</div>';
+  $('#mkt').innerHTML=resumoMkt(rows);
   $('#ult').innerHTML=tabelaSaidas(rows.slice(0,15),false);
+}
+const ORDEM={'Mercado Livre':['Agência','Flex'],'Shopee':['Coleta','Entrega direta'],'TikTok':['Agência'],'Shein':['Agência'],'Kwai':['Agência']};
+function resumoMkt(rows){
+  const g={};rows.forEach(s=>{const p=s.plataforma||'Outros',m=s.modalidade||'Não identificado';(g[p]=g[p]||{})[m]=(g[p][m]||0)+1});
+  const ps=[...Object.keys(ORDEM),...Object.keys(g).filter(p=>!ORDEM[p])].filter(p=>g[p]);
+  if(!ps.length)return '<div class="hint">Nada ainda.</div>';
+  return ps.map(p=>{const tot=Object.values(g[p]).reduce((a,b)=>a+b,0);const ms=[...(ORDEM[p]||[]),...Object.keys(g[p]).filter(m=>!(ORDEM[p]||[]).includes(m))].filter(m=>g[p][m]);
+    return '<div style="margin-top:10px"><div class="bar"><span>'+tag(p)+'</span><b>'+tot+'</b></div>'+ms.map(m=>'<div style="display:flex;justify-content:space-between;padding:2px 0 2px 14px;color:var(--mut);font-weight:600"><span>'+esc(m)+'</span><span>'+g[p][m]+'</span></div>').join('')+'</div>'}).join('');
 }
 function tabelaSaidas(rows,full){
   if(!rows.length)return '<div class="empty">Nenhuma saída.</div>';
   const adm=me.papel==='admin';
-  return '<div class="scroll"><table class="stack"><thead><tr><th>Saiu em</th><th>Código</th><th>Plataforma</th><th>Vendedor</th><th>Pedido</th><th>NF</th><th>SKU</th><th>Operador</th>'+(full&&adm?'<th></th>':'')+'</tr></thead><tbody>'+rows.map(s=>'<tr data-id="'+s.id+'"><td class="num">'+esc(full?dataHora(s.saiu_em):hora(s.saiu_em))+'</td><td class="code">'+esc(s.codigo)+'</td><td>'+tag(s.plataforma)+'</td><td>'+(full&&adm?'<select data-v aria-label="Vendedor"><option value="">—</option>'+vend.map(v=>'<option'+(v.nome===s.vendedor?' selected':'')+'>'+esc(v.nome)+'</option>').join('')+(s.vendedor&&!vend.some(v=>v.nome===s.vendedor)?'<option selected>'+esc(s.vendedor)+'</option>':'')+'</select>':esc(s.vendedor||'—'))+'</td><td>'+esc(s.pedido||'')+'</td><td class="num">'+esc(s.nf||'')+'</td><td>'+esc(s.sku||'')+'</td><td>'+esc(s.operador_nome||'')+'</td>'+(full&&adm?'<td><button class="ghost small" data-del>Excluir</button></td>':'')+'</tr>').join('')+'</tbody></table></div>';
+  return '<div class="scroll"><table class="stack"><thead><tr><th>Saiu em</th><th>Código</th><th>Marketplace</th><th>Vendedor</th><th>Pedido</th><th>NF</th><th>SKU</th><th>Operador</th>'+(full&&adm?'<th></th>':'')+'</tr></thead><tbody>'+rows.map(s=>'<tr data-id="'+s.id+'"><td class="num">'+esc(full?dataHora(s.saiu_em):hora(s.saiu_em))+'</td><td class="code">'+esc(s.codigo)+'</td><td>'+tag(s.plataforma,s.modalidade)+'</td><td>'+(full&&adm?'<select data-v aria-label="Vendedor"><option value="">—</option>'+vend.map(v=>'<option'+(v.nome===s.vendedor?' selected':'')+'>'+esc(v.nome)+'</option>').join('')+(s.vendedor&&!vend.some(v=>v.nome===s.vendedor)?'<option selected>'+esc(s.vendedor)+'</option>':'')+'</select>':esc(s.vendedor||'—'))+'</td><td>'+esc(s.pedido||'')+'</td><td class="num">'+esc(s.nf||'')+'</td><td>'+esc(s.sku||'')+'</td><td>'+esc(s.operador_nome||'')+'</td>'+(full&&adm?'<td><button class="ghost small" data-del>Excluir</button></td>':'')+'</tr>').join('')+'</tbody></table></div>';
 }
 
 /* ---------- saídas (histórico) ---------- */
@@ -402,6 +414,7 @@ let saidasCache=[];
 async function buscarSaidas(){
   $('#sMsg').textContent='Buscando…';
   let q=sb.from('saidas').select('*').gte('dia',$('#sDe').value||hoje()).lte('dia',$('#sAte').value||hoje()).order('saiu_em',{ascending:false}).limit(10000);
+  const mk=$('#sMkt').value;if(mk){const [mp,mm]=mk.split('|');q=q.eq('plataforma',mp);if(mm)q=q.eq('modalidade',mm)}
   const v=$('#sVend').value;
   if(v==='__sem')q=q.is('vendedor',null);else if(v)q=q.eq('vendedor',v);
   const {data,error}=await q;
@@ -409,6 +422,7 @@ async function buscarSaidas(){
   const b=$('#sBusca').value.trim().toLowerCase();
   saidasCache=(data||[]).filter(s=>!b||[s.codigo,s.pedido,s.nf,s.sku,s.vendedor,s.operador_nome].join(' ').toLowerCase().includes(b));
   $('#sMsg').textContent=saidasCache.length+(saidasCache.length===1?' saída':' saídas');
+  $('#sMkt').dataset.x=1;
   $('#sTbl').innerHTML=tabelaSaidas(saidasCache,true);
 }
 $('#sIr').addEventListener('click',buscarSaidas);
@@ -428,8 +442,8 @@ $('#sTbl').addEventListener('click',async e=>{
 });
 $('#sCsv').addEventListener('click',()=>{
   const c=v=>{const s=String(v??'');return /[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
-  const h=['Data','Hora','Código','Plataforma','Vendedor','Como identificou','Pedido','NF','SKU','CNPJ','Operador'];
-  const csv='﻿'+[h.join(';'),...saidasCache.slice().reverse().map(s=>[fmtDia(s.dia),hora(s.saiu_em),s.codigo,s.plataforma,s.vendedor,s.origem,s.pedido,s.nf,s.sku,s.cnpj,s.operador_nome].map(c).join(';'))].join('\r\n');
+  const h=['Data','Hora','Código','Marketplace','Modalidade','Vendedor','Como identificou','Pedido','NF','SKU','CNPJ','Operador'];
+  const csv='﻿'+[h.join(';'),...saidasCache.slice().reverse().map(s=>[fmtDia(s.dia),hora(s.saiu_em),s.codigo,s.plataforma,s.modalidade,s.vendedor,s.origem,s.pedido,s.nf,s.sku,s.cnpj,s.operador_nome].map(c).join(';'))].join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='saidas_'+$('#sDe').value+'_a_'+$('#sAte').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 });
 
@@ -464,7 +478,7 @@ async function carregarEtiq(){
   const falta=et.filter(x=>!saiu.has(x.codigo));
   $('#eResumo').textContent=et.length+' etiquetas lidas · '+(et.length-falta.length)+' já saíram · '+falta.length+' ainda não saíram';
   const rows=$('#eFiltro').value==='falta'?falta:et;
-  $('#eTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Lida em</th><th>Código</th><th>Plataforma</th><th>Vendedor</th><th>Pedido</th><th>SKU</th><th>Situação</th><th>Veio de</th></tr></thead><tbody>'+rows.map(x=>'<tr><td class="num">'+esc(dataHora(x.criado_em))+'</td><td class="code">'+esc(x.codigo)+'</td><td>'+tag(x.plataforma)+'</td><td>'+esc(x.vendedor||'—')+'</td><td>'+esc(x.pedido||'')+'</td><td>'+esc(x.sku||'')+'</td><td>'+(saiu.has(x.codigo)?'Saiu':'<b style="color:var(--warn)">Não saiu</b>')+'</td><td>'+esc(x.pc||'')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Nada para mostrar.</div>';
+  $('#eTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Lida em</th><th>Código</th><th>Plataforma</th><th>Vendedor</th><th>Pedido</th><th>SKU</th><th>Situação</th><th>Veio de</th></tr></thead><tbody>'+rows.map(x=>'<tr><td class="num">'+esc(dataHora(x.criado_em))+'</td><td class="code">'+esc(x.codigo)+'</td><td>'+tag(x.plataforma,x.modalidade)+'</td><td>'+esc(x.vendedor||'—')+'</td><td>'+esc(x.pedido||'')+'</td><td>'+esc(x.sku||'')+'</td><td>'+(saiu.has(x.codigo)?'Saiu':'<b style="color:var(--warn)">Não saiu</b>')+'</td><td>'+esc(x.pc||'')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Nada para mostrar.</div>';
 }
 $('#eDia').addEventListener('change',carregarEtiq);$('#eFiltro').addEventListener('change',carregarEtiq);
 
