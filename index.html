@@ -353,13 +353,14 @@ function show(cls,title,big,s,extra){
   if(extra)h+='<div class="hint">'+esc(extra)+'</div>';
   if(s&&!s.vendedor&&cls!=='dup'&&vend.length)h+='<div class="k" style="margin-top:6px">De quem é? Toque no nome ou digite o número + Enter</div><div class="row pick">'+vend.map((v,i)=>'<button class="ghost" data-pick="'+i+'">'+(i+1)+' · '+esc(v.nome)+'</button>').join('')+'</div>';
   el.innerHTML=h;
-  if(!$('#cam').hidden){const c=$('#camRes');c.className=cls;c.innerHTML='<div class="k">'+esc(title)+'</div><div class="big">'+esc(big)+'</div>'+(s&&(s.plataforma||s.sku)?'<div class="k">'+esc([s.plataforma,s.modalidade].filter(Boolean).join(' · '))+(s.sku?' — '+esc(s.sku):'')+'</div>':'')+(s&&!s.vendedor&&cls!=='dup'&&vend.length?'<div class="k" style="margin-top:4px">Vendedor desconhecido: escolha na tela depois de fechar a câmera</div>':'')}
+  if(!$('#cam').hidden){const c=$('#camRes');c.className=cls;c.innerHTML='<div class="k">'+esc(title)+'</div><div class="big">'+esc(big)+'</div>'+(s&&(s.plataforma||s.sku)?'<div class="k">'+esc([s.plataforma,s.modalidade].filter(Boolean).join(' · '))+(s.sku?' — '+esc(s.sku):'')+'</div>':'')+(s&&!s.vendedor&&cls!=='dup'&&vend.length?'<div class="k" style="margin-top:6px">De quem é este pacote? Toque no vendedor:</div><div class="row pick" style="margin-top:6px">'+vend.map((v,i)=>'<button type="button" data-pick="'+i+'" style="background:#fff;color:#111;border-color:#fff;min-height:48px">'+esc(v.nome)+'</button>').join('')+'</div>':'')}
 }
 
 async function bipar(raw){
   if(!raw.trim())return;
   const n=raw.trim();
   if(/^\d{1,2}$/.test(n)&&ultimo&&!ultimo.vendedor&&vend[+n-1]){await setVend(vend[+n-1].nome);return}
+  if(ultimo&&!ultimo.vendedor&&vend.length){beep(false);show('warn','Escolha o vendedor do pacote anterior antes de bipar o próximo',ultimo.codigo,ultimo);return}
   const p=parse(raw);
   const {data,error}=await sb.rpc('bipar',{p_codigo:p.codigo,p_plataforma:p.plataforma,p_sender:p.sender||null,p_chave:p.chave||null,p_loja:$('#ativo').value||null,p_modalidade:p.modalidade||null});
   if(error){beep(false);show('dup','Não salvou',p.codigo,null,'Verifique a internet e bipe de novo. ('+error.message+')');return}
@@ -367,7 +368,7 @@ async function bipar(raw){
   if(data.status==='duplicado'){beep(false);show('dup','JÁ BIPADO — não despachar de novo',s.vendedor||s.codigo,s,'Primeira bipagem em '+dataHora(s.saiu_em)+' por '+(s.operador_nome||'—'));return}
   ultimo=s;beep(true);
   if(s.vendedor)show('ok','Saída registrada · '+(s.origem||''),s.vendedor,s);
-  else show('warn','Saída registrada · vendedor desconhecido',s.codigo,s,data.conhecida?'':'Etiqueta ainda não lida. Se o PDF chegar depois, o vendedor é preenchido sozinho.');
+  else show('warn','Saída registrada · ESCOLHA O VENDEDOR',s.codigo,s,'A etiqueta deste pacote não chegou ao sistema (PDF não foi baixado). Escolha o vendedor para continuar.');
   carregarHoje();
 }
 async function setVend(nome){
@@ -377,6 +378,7 @@ async function setVend(nome){
   ultimo.vendedor=nome;beep(true);show('ok','Vendedor definido',nome,ultimo);carregarHoje();foca();
 }
 $('#res').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)setVend(vend[+b.dataset.pick].nome)});
+$('#camRes').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)setVend(vend[+b.dataset.pick].nome)});
 $('#scan').addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;e.preventDefault();
   const v=e.target.value;e.target.value='';
