@@ -468,6 +468,7 @@ $('#eDrop').addEventListener('dragover',e=>{e.preventDefault();e.currentTarget.s
 $('#eDrop').addEventListener('dragleave',e=>{e.currentTarget.style.background=''});
 $('#eDrop').addEventListener('drop',e=>{e.preventDefault();e.currentTarget.style.background='';enviarPdfs(e.dataTransfer.files)});
 async function carregarEtiq(){
+  await carregarApelidos();
   const d=$('#eDia').value||hoje();
   const ini=new Date(d+'T00:00:00'),fim=new Date(ini.getTime()+864e5);
   const {data}=await sb.from('etiquetas').select('*').gte('criado_em',ini.toISOString()).lt('criado_em',fim.toISOString()).order('criado_em',{ascending:false}).limit(5000);
@@ -478,16 +479,29 @@ async function carregarEtiq(){
   const falta=et.filter(x=>!saiu.has(x.codigo));
   $('#eResumo').textContent=et.length+' etiquetas lidas · '+(et.length-falta.length)+' já saíram · '+falta.length+' ainda não saíram';
   const rows=$('#eFiltro').value==='falta'?falta:et;
-  $('#eTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Lida em</th><th>Código</th><th>Plataforma</th><th>Vendedor</th><th>Pedido</th><th>SKU</th><th>Situação</th><th>Veio de</th></tr></thead><tbody>'+rows.map(x=>'<tr><td class="num">'+esc(dataHora(x.criado_em))+'</td><td class="code">'+esc(x.codigo)+'</td><td>'+tag(x.plataforma,x.modalidade)+'</td><td>'+esc(x.vendedor||'—')+'</td><td>'+esc(x.pedido||'')+'</td><td>'+esc(x.sku||'')+'</td><td>'+(saiu.has(x.codigo)?'Saiu':'<b style="color:var(--warn)">Não saiu</b>')+'</td><td>'+esc(x.pc||'')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Nada para mostrar.</div>';
+  $('#eTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Lida em</th><th>Código</th><th>Plataforma</th><th>Vendedor</th><th>Pedido</th><th>SKU</th><th>Situação</th><th>Veio de</th></tr></thead><tbody>'+rows.map(x=>'<tr><td class="num">'+esc(dataHora(x.criado_em))+'</td><td class="code">'+esc(x.codigo)+'</td><td>'+tag(x.plataforma,x.modalidade)+'</td><td>'+esc(x.vendedor||'—')+'</td><td>'+esc(x.pedido||'')+'</td><td>'+esc(x.sku||'')+'</td><td>'+(saiu.has(x.codigo)?'Saiu':'<b style="color:var(--warn)">Não saiu</b>')+'</td><td>'+esc(nomePc(x.pc||''))+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Nada para mostrar.</div>';
 }
 $('#eDia').addEventListener('change',carregarEtiq);$('#eFiltro').addEventListener('change',carregarEtiq);
 
 /* ---------- computadores ---------- */
+let pcsNomes={};
+const nomePc=n=>pcsNomes[n]||n;
+async function carregarApelidos(){const {data}=await sb.from('pcs').select('nome,apelido');pcsNomes={};(data||[]).forEach(p=>{if(p.apelido)pcsNomes[p.nome]=p.apelido})}
 async function carregarPcs(){
   const {data}=await sb.from('pcs').select('*').order('nome');
-  const rows=data||[];
-  $('#pTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Computador</th><th>Situação</th><th>Último PDF</th><th>Etiquetas enviadas</th></tr></thead><tbody>'+rows.map(p=>{const on=p.visto_em&&Date.now()-new Date(p.visto_em)<6e5;return '<tr><td><b>'+esc(p.nome)+'</b></td><td><span class="dot '+(on?'on':'off')+'"></span>'+(on?'Conectado':'Sem sinal desde '+(p.visto_em?dataHora(p.visto_em):'—'))+'</td><td>'+(p.ultimo_envio?esc(dataHora(p.ultimo_envio))+' · '+esc(p.ultimo_arquivo||''):'—')+'</td><td class="num">'+p.etiquetas+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">Nenhum computador conectado ainda. Instale o programinha nos PCs que baixam etiquetas.</div>';
+  const rows=data||[];const adm=me.papel==='admin';
+  pcsNomes={};rows.forEach(p=>{if(p.apelido)pcsNomes[p.nome]=p.apelido});
+  $('#pTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Computador</th><th>Situação</th><th>Último PDF</th><th>Etiquetas enviadas</th></tr></thead><tbody>'+rows.map(p=>{const on=p.visto_em&&Date.now()-new Date(p.visto_em)<6e5;
+    const nome=adm?'<div class="row" style="gap:6px;flex-wrap:nowrap"><input data-pc="'+esc(p.nome)+'" value="'+esc(p.apelido||'')+'" placeholder="Dar um nome (ex.: PC da Ana)" aria-label="Nome do computador" style="min-height:38px"><button class="small" data-pcsave>Salvar</button></div><div class="hint" style="margin:2px 0 0">'+esc(p.nome)+'</div>':'<b>'+esc(p.apelido||p.nome)+'</b>'+(p.apelido?'<div class="hint" style="margin:0">'+esc(p.nome)+'</div>':'');
+    return '<tr><td>'+nome+'</td><td><span class="dot '+(on?'on':'off')+'"></span>'+(on?'Conectado':'Sem sinal desde '+(p.visto_em?dataHora(p.visto_em):'—'))+'</td><td>'+(p.ultimo_envio?esc(dataHora(p.ultimo_envio))+' · '+esc(p.ultimo_arquivo||''):'—')+'</td><td class="num">'+p.etiquetas+'</td></tr>'}).join('')+'</tbody></table></div><div class="msg" id="pMsg"></div>':'<div class="empty">Nenhum computador conectado ainda. Instale o programinha nos PCs que baixam etiquetas.</div>';
 }
+$('#pTbl').addEventListener('click',async e=>{
+  if(!e.target.closest('[data-pcsave]'))return;
+  const inp=e.target.closest('tr').querySelector('[data-pc]');
+  const {error}=await sb.from('pcs').update({apelido:inp.value.trim()||null}).eq('nome',inp.dataset.pc);
+  await carregarPcs();const m=$('#pMsg');if(m)m.textContent=error?error.message:'Nome salvo.';
+});
+$('#pTbl').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-pc]'))e.target.closest('tr').querySelector('[data-pcsave]').click()});
 
 /* ---------- equipe ---------- */
 async function chamarAdmin(body){
