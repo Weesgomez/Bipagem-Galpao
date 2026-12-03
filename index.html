@@ -354,7 +354,9 @@ async function iniciar(session){
   document.querySelectorAll('.adm').forEach(b=>b.hidden=p.papel!=='admin');
   $('#sDe').value=$('#sAte').value=$('#eDia').value=hoje();
   await carregarVend();
-  aba(p.papel==='admin'?'painel':'bipar');
+  let salva=null;try{salva=localStorage.getItem('abaBip')}catch(e){}
+  const bs=salva&&document.querySelector('#tabs button[data-t="'+salva+'"]');
+  aba(bs&&!bs.hidden&&bs.offsetParent!==null?salva:(p.papel==='admin'?'painel':'bipar'));
   carregarHoje();
 }
 
@@ -362,6 +364,7 @@ async function iniciar(session){
 let abaAtual='bipar';
 function aba(t){
   abaAtual=t;
+  try{localStorage.setItem('abaBip',t)}catch(e){}
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
   document.querySelectorAll('[data-v]').forEach(v=>v.hidden=v.dataset.v!==t);
   if(t==='painel')carregarPainel();
