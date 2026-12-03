@@ -354,9 +354,7 @@ async function iniciar(session){
   document.querySelectorAll('.adm').forEach(b=>b.hidden=p.papel!=='admin');
   $('#sDe').value=$('#sAte').value=$('#eDia').value=hoje();
   await carregarVend();
-  let salva=null;try{salva=localStorage.getItem('abaBip')}catch(e){}
-  const bs=salva&&document.querySelector('#tabs button[data-t="'+salva+'"]');
-  aba(bs&&!bs.hidden&&bs.offsetParent!==null?salva:(p.papel==='admin'?'painel':'bipar'));
+  aba(p.papel==='admin'?'painel':'bipar');
   carregarHoje();
 }
 
@@ -364,7 +362,6 @@ async function iniciar(session){
 let abaAtual='bipar';
 function aba(t){
   abaAtual=t;
-  try{localStorage.setItem('abaBip',t)}catch(e){}
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
   document.querySelectorAll('[data-v]').forEach(v=>v.hidden=v.dataset.v!==t);
   if(t==='painel')carregarPainel();
@@ -581,7 +578,7 @@ async function carregarPcs(){
   const {data}=await sb.from('pcs').select('*').order('nome');
   const rows=data||[];const adm=me.papel==='admin';
   pcsNomes={};rows.forEach(p=>{if(p.apelido)pcsNomes[p.nome]=p.apelido});
-  $('#pTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Computador</th><th>Situação</th><th>Último PDF</th><th>Etiquetas enviadas</th></tr></thead><tbody>'+rows.map(p=>{const on=p.visto_em&&Date.now()-new Date(p.visto_em)<6e5;
+  $('#pTbl').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Computador</th><th>Situação</th><th>Último PDF</th><th>Etiquetas enviadas</th></tr></thead><tbody>'+rows.map(p=>{const on=p.visto_em&&Date.now()-new Date(p.visto_em)<9e4;
     const nome=adm?'<div class="row" style="gap:6px;flex-wrap:nowrap"><input data-pc="'+esc(p.nome)+'" value="'+esc(p.apelido||'')+'" placeholder="Dar um nome (ex.: PC da Ana)" aria-label="Nome do computador" style="min-height:38px"><button class="small" data-pcsave>Salvar</button></div><div class="hint" style="margin:2px 0 0">'+esc(p.nome)+'</div>':'<b>'+esc(p.apelido||p.nome)+'</b>'+(p.apelido?'<div class="hint" style="margin:0">'+esc(p.nome)+'</div>':'');
     return '<tr><td>'+nome+'</td><td><span class="dot '+(on?'on':'off')+'"></span>'+(on?'Conectado':'Sem sinal desde '+(p.visto_em?dataHora(p.visto_em):'—'))+'</td><td>'+(p.ultimo_envio?esc(dataHora(p.ultimo_envio))+' · '+esc(p.ultimo_arquivo||''):'—')+'</td><td class="num">'+p.etiquetas+'</td></tr>'}).join('')+'</tbody></table></div><div class="msg" id="pMsg"></div>':'<div class="empty">Nenhum computador conectado ainda. Instale o programinha nos PCs que baixam etiquetas.</div>';
 }
@@ -676,7 +673,7 @@ function desenharPainel(){
   const semV=A.filter(s=>!s.vendedor).length;
   const etq=pDados.etq.filter(e=>(!$('#dMkt').value||(e.plataforma||'Outros')===$('#dMkt').value)&&(!$('#dVend').value||e.vendedor===$('#dVend').value));
   const falta=etq.filter(e=>!pDados.saiu.has(e.codigo)).length;
-  const on=pDados.pcs.filter(p=>p.visto_em&&Date.now()-new Date(p.visto_em)<6e5).length;
+  const on=pDados.pcs.filter(p=>p.visto_em&&Date.now()-new Date(p.visto_em)<9e4).length;
   const d=P.length?Math.round((A.length-P.length)/P.length*100):null;
   const nomeAnt=dPer==='hoje'?'ontem':dPer==='ontem'?'anteontem':'período anterior';
   const vend=new Set(A.map(s=>s.vendedor).filter(Boolean)).size;
@@ -801,6 +798,7 @@ $('#camAbrir').addEventListener('click',abrirCam);
 $('#camFechar').addEventListener('click',fecharCam);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&!$('#cam').hidden)fecharCam()});
 
+setInterval(()=>{if(me&&abaAtual==='pcs'&&document.visibilityState==='visible'&&!document.activeElement.matches('#pTbl input'))carregarPcs()},10000);
 setInterval(()=>{if(me&&abaAtual==='bipar'&&document.visibilityState==='visible')carregarHoje()},30000);
 }
 </script>
