@@ -368,17 +368,19 @@ async function bipar(raw){
   if(data.status==='duplicado'){beep(false);show('dup','JÁ BIPADO — não despachar de novo',s.vendedor||s.codigo,s,'Primeira bipagem em '+dataHora(s.saiu_em)+' por '+(s.operador_nome||'—'));return}
   ultimo=s;beep(true);
   if(s.vendedor)show('ok','Saída registrada · '+(s.origem||''),s.vendedor,s);
-  else show('warn','Saída registrada · ESCOLHA O VENDEDOR',s.codigo,s,'A etiqueta deste pacote não chegou ao sistema (PDF não foi baixado). Escolha o vendedor para continuar.');
+  else{show('warn','Saída registrada · ESCOLHA O VENDEDOR',s.codigo,s,!$('#cam').hidden?'Lendo o remetente pela câmera… mantenha a etiqueta na frente.':'A etiqueta deste pacote não chegou ao sistema (PDF não foi baixado). Escolha o vendedor para continuar.');if(!$('#cam').hidden)lerFoto(s)}
   carregarHoje();
 }
-async function setVend(nome){
+async function setVend(nome,origem,chave){
   if(!ultimo)return;
-  const {error}=await sb.rpc('definir_vendedor',{p_id:ultimo.id,p_vendedor:nome});
+  const {data,error}=await sb.rpc('definir_vendedor_foto',{p_id:ultimo.id,p_vendedor:nome,p_origem:origem||'escolhido no bipe',p_chave:chave||null});
   if(error){show('warn','Não salvou o vendedor',ultimo.codigo,ultimo,error.message);return}
-  ultimo.vendedor=nome;beep(true);show('ok','Vendedor definido',nome,ultimo);carregarHoje();foca();
+  if(data.status==='duplicado'){const d=data.saida;ultimo=null;beep(false);show('dup','JÁ BIPADO — este pacote já saiu por outro código',d.vendedor||d.codigo,d,'Primeira bipagem em '+dataHora(d.saiu_em)+' por '+(d.operador_nome||'—'));carregarHoje();return}
+  ultimo=data.saida;beep(true);show('ok','Vendedor definido'+(origem&&origem.startsWith('foto')?' pela foto da etiqueta':''),nome,ultimo);carregarHoje();foca();
 }
 $('#res').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)setVend(vend[+b.dataset.pick].nome)});
 $('#camRes').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)setVend(vend[+b.dataset.pick].nome)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-usar]');if(b)setVend(b.dataset.usar,'foto da etiqueta (nome lido)',fotoChave)});
 $('#scan').addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;e.preventDefault();
   const v=e.target.value;e.target.value='';
@@ -531,11 +533,45 @@ $('#uTbl').addEventListener('click',async e=>{
   }catch(err){$('#uMsg').textContent=err.message}
 });
 
+/* ---------- leitura da etiqueta pela foto ---------- */
+let tess=null,fotoChave=null;
+function carregaOCR(){
+  if(tess)return tess;
+  tess=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=async()=>{try{ok(await Tesseract.createWorker('por'))}catch(e){no(e)}};sc.onerror=no;document.head.appendChild(sc)});
+  tess.catch(()=>{tess=null});return tess;
+}
+const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function chaveValida(c){if(!/^\d{44}$/.test(c))return false;let soma=0,p=2;for(let i=42;i>=0;i--){soma+=(+c[i])*p;p=p===9?2:p+1}let dv=11-(soma%11);if(dv>=10)dv=0;return dv===+c[43]}
+async function lerFoto(s){
+  fotoChave=null;
+  const v=document.querySelector('#camReader video');if(!v||!v.videoWidth)return;
+  const cv=document.createElement('canvas');cv.width=v.videoWidth;cv.height=v.videoHeight;cv.getContext('2d').drawImage(v,0,0);
+  let chave=null,txt='';
+  if('BarcodeDetector' in window){try{const rs=await new BarcodeDetector().detect(cv);for(const r of rs){const t=(r.rawValue||'').replace(/\D/g,'');if(chaveValida(t))chave=t}}catch(e){}}
+  try{const w=await carregaOCR();const r=await w.recognize(cv);txt=(r&&r.data&&r.data.text)||''}catch(e){}
+  if(!ultimo||ultimo.id!==s.id||ultimo.vendedor)return;   // já seguiu para outro pacote
+  if(!chave){const m=txt.replace(/[ \t.]/g,'').match(/\d{44}/g)||[];chave=m.find(chaveValida)||null}
+  fotoChave=chave;
+  let nome='',mlid='';
+  const ml=txt.match(/^[\d\s]*([A-Za-zÀ-ú][^#\n]{2,60}?)\s*#\s*(\d{6,})/m);if(ml){nome=ml[1].trim();mlid=ml[2]}
+  if(!nome){const ls=txt.split('\n').map(l=>l.trim()).filter(Boolean);const i=ls.findIndex(l=>/REMETENTE/i.test(l));
+    if(i>=0){let l=ls[i].replace(/.*REMETENTE[:\s]*/i,'').trim();if(!/[A-Za-zÀ-ú]{3}/.test(l))l=ls[i+1]||'';nome=l.replace(/[^A-Za-zÀ-ú0-9 .&-]/g,'').trim()}}
+  const cnpj=chave?chave.slice(6,20):'';
+  let achado=cnpj&&vend.find(x=>(x.chaves||[]).includes(cnpj));
+  if(!achado&&mlid)achado=vend.find(x=>(x.chaves||[]).includes(mlid));
+  if(!achado&&nome){const n=norm(nome);achado=vend.find(x=>{const k=norm(x.nome);return k.length>=3&&n.length>=3&&(n.includes(k)||k.includes(n))})}
+  if(achado){await setVend(achado.nome,'foto da etiqueta',chave);return}
+  const box=document.createElement('div');box.style.marginTop='8px';
+  box.innerHTML=nome?'<div class="k">A foto mostra o remetente:</div><div class="row pick" style="margin-top:6px"><button type="button" data-usar="'+esc(nome)+'" style="background:#fff;color:#111;border-color:#fff;min-height:48px">Usar "'+esc(nome)+'"</button></div>':'<div class="k">Não consegui ler o remetente na foto. Escolha o vendedor.</div>';
+  $('#camRes').appendChild(box);$('#res').appendChild(box.cloneNode(true));
+}
+
 /* ---------- câmera ---------- */
 let leitor=null,ultCod='',ultT=0,ocupado=false;
 async function abrirCam(){
   if(!window.Html5Qrcode){show('warn','Leitor da câmera não carregou','Verifique a internet e recarregue a página');return}
   $('#cam').hidden=false;document.body.style.overflow='hidden';
+  carregaOCR();
   $('#camRes').className='';$('#camRes').innerHTML='<div class="k">Aponte para o QR ou o código de barras da etiqueta</div><div class="big">Abrindo câmera…</div>';
   const F=Html5QrcodeSupportedFormats;
   leitor=new Html5Qrcode('camReader',{formatsToSupport:[F.QR_CODE,F.CODE_128,F.CODE_39,F.ITF,F.EAN_13,F.DATA_MATRIX],useBarCodeDetectorIfSupported:true,verbose:false});
