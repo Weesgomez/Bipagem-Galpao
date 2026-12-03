@@ -105,7 +105,7 @@ th{background:var(--soft)}
 .tag{border-radius:6px}
 /* dashboard */
 .dfil{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:16px}
-.dfil>div{flex:0 1 180px}
+.dfil>div{flex:0 1 180px}.dfil>.seg,.dfil>#dCustom{flex:0 0 auto}
 .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;gap:2px;flex-wrap:wrap}
 .seg button{background:transparent;color:var(--mut);border:0;min-height:36px;padding:6px 12px;font-size:15px}
 .seg button[aria-pressed=true]{background:var(--soft);color:var(--ink)}
@@ -718,7 +718,7 @@ function desenhaSerie(){
   const bw=w/Math.max(1,p.length),gap=Math.min(6,bw*.25);
   const skip=Math.ceil(p.length/(W<520?6:12));
   let g=ticks.map(t=>{const y=mT+h-t/nice*h;return '<line x1="'+mL+'" x2="'+(W-8)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(mL-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="var(--mut)">'+fmt(t)+'</text>'}).join('');
-  g+=p.map((x,i)=>{const bh=x[1]/nice*h,X=mL+i*bw+gap/2,Y=mT+h-bh,bW=Math.max(1,bw-gap),r=Math.min(4,bW/2,bh);
+  g+=p.map((x,i)=>{const bh=x[1]/nice*h,bW=Math.max(1,Math.min(44,bw-gap)),X=mL+i*bw+(bw-bW)/2,Y=mT+h-bh,r=Math.min(4,bW/2,bh);
     const path=bh>0?'M'+X+','+(mT+h)+'V'+(Y+r)+'Q'+X+','+Y+' '+(X+r)+','+Y+'H'+(X+bW-r)+'Q'+(X+bW)+','+Y+' '+(X+bW)+','+(Y+r)+'V'+(mT+h)+'Z':'';
     return (path?'<path d="'+path+'" fill="var(--acc)"/>':'')+'<rect data-i="'+i+'" x="'+(mL+i*bw)+'" y="'+mT+'" width="'+bw+'" height="'+h+'" fill="transparent"/>'+(i%skip===0?'<text x="'+(X+bW/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="var(--mut)">'+esc(x[0])+'</text>':'')}).join('');
   svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.innerHTML=g;
