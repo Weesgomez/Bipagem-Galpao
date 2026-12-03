@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bipagem">
+<meta name="theme-color" content="#121212">
 <title>Bipagem de saída</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Narrow:wght@600;700&display=swap" rel="stylesheet">
@@ -63,6 +67,19 @@ td input,td select{min-height:36px;padding:4px 8px;font-size:15px;border-width:1
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mut);margin-right:6px}.dot.on{background:var(--ok)}.dot.off{background:var(--bad)}
 .drop{margin-top:10px;border:2px dashed var(--line);border-radius:4px;padding:18px;text-align:center;color:var(--mut);font-weight:600}
 .login{max-width:420px;margin:8vh auto}
+#cam{position:fixed;inset:0;background:#000;z-index:50;display:flex;flex-direction:column}
+#camBox{flex:1;position:relative;overflow:hidden}
+#camReader{position:absolute;inset:0}
+#camReader video{width:100%!important;height:100%!important;object-fit:cover}
+#camMira{position:absolute;left:8%;right:8%;top:30%;height:28%;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+#camRes{background:var(--card);color:var(--ink);padding:14px 16px;min-height:96px}
+#camRes .big{font:800 26px/1.1 "Archivo Narrow",Archivo;overflow-wrap:anywhere}
+#camRes.ok{background:var(--ok);color:#fff}#camRes.dup{background:var(--bad);color:#fff}#camRes.warn{background:var(--warn);color:#fff}
+#camRes .k{color:inherit;opacity:.85}
+#camBar{display:flex;gap:8px;padding:10px;background:#000}
+#camBar button{flex:1;background:#fff;color:#111;border-color:#fff}
+#camBar button.ghost{background:transparent;color:#fff}
+.camBtn{width:100%;margin-top:10px;min-height:56px;font-size:18px}
 [hidden]{display:none!important}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:2px solid var(--soft)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut);font-weight:600}.stack td:empty{display:none}}
 </style>
@@ -112,6 +129,7 @@ td input,td select{min-height:36px;padding:4px 8px;font-size:15px;border-width:1
       <section class="label">
         <label class="f" for="scan">Leitor (o cursor fica sempre aqui)</label>
         <input id="scan" autocomplete="off" spellcheck="false" placeholder="Bipe o pacote…">
+        <button class="camBtn" id="camAbrir" type="button">Bipar com a câmera do celular</button>
         <div class="row" style="margin-top:12px">
           <div><label class="f" for="ativo">Loja ativa (só para etiqueta sem vendedor)</label><select id="ativo"></select></div>
         </div>
@@ -195,9 +213,15 @@ td input,td select{min-height:36px;padding:4px 8px;font-size:15px;border-width:1
   </div>
 </section>
 <div id="boot" class="hint">Carregando…</div>
+<div id="cam" hidden>
+  <div id="camBox"><div id="camReader"></div><div id="camMira"></div></div>
+  <div id="camRes" aria-live="polite"><div class="k">Aponte para o QR ou o código de barras da etiqueta</div><div class="big">Câmera ligada</div></div>
+  <div id="camBar"><button id="camLuz" class="ghost" type="button" hidden>Lanterna</button><button id="camFechar" type="button">Fechar câmera</button></div>
+</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 {
 const SUPA_URL='https://hanrfddtnqsveyxzqblx.supabase.co';
@@ -212,6 +236,7 @@ const fmtDia=s=>{if(!s)return '';const [y,m,d]=s.slice(0,10).split('-');return d
 const hora=ts=>{const d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
 const dataHora=ts=>{const d=new Date(ts);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem('bip_'+k)||'';localStorage.setItem('bip_'+k,v)}catch(e){return ''}};
+const foca=()=>{if(!matchMedia('(pointer:coarse)').matches)$('#scan').focus()};
 let me=null,vend=[],ultimo=null,fila=Promise.resolve();
 
 /* ---------- login ---------- */
@@ -253,7 +278,7 @@ function aba(t){
   abaAtual=t;
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
   document.querySelectorAll('[data-v]').forEach(v=>v.hidden=v.dataset.v!==t);
-  if(t==='bipar'){carregarHoje();$('#scan').focus()}
+  if(t==='bipar'){carregarHoje();foca()}
   if(t==='saidas')buscarSaidas();
   if(t==='etiq')carregarEtiq();
   if(t==='pcs')carregarPcs();
@@ -273,7 +298,7 @@ async function carregarVend(){
   const sv=$('#sVend').value;$('#sVend').innerHTML=opt;$('#sVend').value=sv;
   $('#eVend').innerHTML='<option value="">Detectar pela etiqueta</option>'+nomes.map(n=>'<option>'+esc(n)+'</option>').join('');
 }
-$('#ativo').addEventListener('change',e=>{ls('ativo',e.target.value);$('#scan').focus()});
+$('#ativo').addEventListener('change',e=>{ls('ativo',e.target.value);foca()});
 function renderVend(){
   $('#vTbl').innerHTML=vend.length?'<div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>CNPJ / ID Mercado Livre</th><th></th></tr></thead><tbody>'+vend.map(v=>'<tr data-id="'+v.id+'"><td><input data-k="nome" value="'+esc(v.nome)+'" aria-label="Nome"></td><td><input data-k="chaves" value="'+esc((v.chaves||[]).join(', '))+'" aria-label="Chaves"></td><td><button class="small" data-save>Salvar</button> <button class="ghost small" data-del>Excluir</button></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Nenhum vendedor cadastrado.</div>';
 }
@@ -325,6 +350,7 @@ function show(cls,title,big,s,extra){
   if(extra)h+='<div class="hint">'+esc(extra)+'</div>';
   if(s&&!s.vendedor&&cls!=='dup'&&vend.length)h+='<div class="k" style="margin-top:6px">De quem é? Toque no nome ou digite o número + Enter</div><div class="row pick">'+vend.map((v,i)=>'<button class="ghost" data-pick="'+i+'">'+(i+1)+' · '+esc(v.nome)+'</button>').join('')+'</div>';
   el.innerHTML=h;
+  if(!$('#cam').hidden){const c=$('#camRes');c.className=cls;c.innerHTML='<div class="k">'+esc(title)+'</div><div class="big">'+esc(big)+'</div>'+(s&&s.sku?'<div class="k">'+esc(s.sku)+'</div>':'')+(s&&!s.vendedor&&cls!=='dup'&&vend.length?'<div class="k" style="margin-top:4px">Vendedor desconhecido: escolha na tela depois de fechar a câmera</div>':'')}
 }
 
 async function bipar(raw){
@@ -345,7 +371,7 @@ async function setVend(nome){
   if(!ultimo)return;
   const {error}=await sb.rpc('definir_vendedor',{p_id:ultimo.id,p_vendedor:nome});
   if(error){show('warn','Não salvou o vendedor',ultimo.codigo,ultimo,error.message);return}
-  ultimo.vendedor=nome;beep(true);show('ok','Vendedor definido',nome,ultimo);carregarHoje();$('#scan').focus();
+  ultimo.vendedor=nome;beep(true);show('ok','Vendedor definido',nome,ultimo);carregarHoje();foca();
 }
 $('#res').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)setVend(vend[+b.dataset.pick].nome)});
 $('#scan').addEventListener('keydown',e=>{
@@ -353,7 +379,7 @@ $('#scan').addEventListener('keydown',e=>{
   const v=e.target.value;e.target.value='';
   fila=fila.then(()=>bipar(v)).catch(()=>{});
 });
-document.addEventListener('click',e=>{if(abaAtual==='bipar'&&!e.target.closest('input,select,textarea,button,summary,a,label'))$('#scan').focus()});
+document.addEventListener('click',e=>{if(abaAtual==='bipar'&&$('#cam').hidden&&!e.target.closest('input,select,textarea,button,summary,a,label'))foca()});
 
 async function carregarHoje(){
   if(!me)return;
@@ -474,6 +500,42 @@ $('#uTbl').addEventListener('click',async e=>{
     if(at){await chamarAdmin({acao:'ativo',user_id:id,ativo:at.dataset.at==='1'});$('#uMsg').textContent='Atualizado.';carregarEquipe()}
   }catch(err){$('#uMsg').textContent=err.message}
 });
+
+/* ---------- câmera ---------- */
+let leitor=null,ultCod='',ultT=0,ocupado=false;
+async function abrirCam(){
+  if(!window.Html5Qrcode){show('warn','Leitor da câmera não carregou','Verifique a internet e recarregue a página');return}
+  $('#cam').hidden=false;document.body.style.overflow='hidden';
+  $('#camRes').className='';$('#camRes').innerHTML='<div class="k">Aponte para o QR ou o código de barras da etiqueta</div><div class="big">Abrindo câmera…</div>';
+  const F=Html5QrcodeSupportedFormats;
+  leitor=new Html5Qrcode('camReader',{formatsToSupport:[F.QR_CODE,F.CODE_128,F.CODE_39,F.ITF,F.EAN_13,F.DATA_MATRIX],useBarCodeDetectorIfSupported:true,verbose:false});
+  try{
+    await leitor.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>({width:Math.floor(w*.84),height:Math.floor(h*.32)}),aspectRatio:window.innerHeight/window.innerWidth,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},lido,()=>{});
+    $('#camRes').innerHTML='<div class="k">Aponte para o QR ou o código de barras</div><div class="big">Pronto para bipar</div>';
+    try{const cap=leitor.getRunningTrackCapabilities();$('#camLuz').hidden=!cap||!cap.torch}catch(e){}
+  }catch(e){
+    $('#camRes').className='dup';$('#camRes').innerHTML='<div class="k">Não consegui abrir a câmera</div><div class="big">Permita o acesso à câmera</div><div class="k">No navegador, toque no cadeado ao lado do endereço e libere a câmera. ('+esc(e&&e.message||e)+')</div>';
+  }
+}
+async function lido(txt){
+  const n=Date.now();
+  if(ocupado)return;
+  if(txt===ultCod&&n-ultT<4000)return;   // mesma etiqueta ainda na frente da câmera
+  ultCod=txt;ultT=n;ocupado=true;
+  try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}
+  await (fila=fila.then(()=>bipar(txt)).catch(()=>{}));
+  setTimeout(()=>{ocupado=false},900);
+}
+async function fecharCam(){
+  try{if(leitor){if(leitor.isScanning)await leitor.stop();leitor.clear()}}catch(e){}
+  leitor=null;luz=false;$('#camLuz').textContent='Lanterna';
+  $('#cam').hidden=true;document.body.style.overflow='';
+}
+let luz=false;
+$('#camLuz').addEventListener('click',async()=>{try{luz=!luz;await leitor.applyVideoConstraints({advanced:[{torch:luz}]});$('#camLuz').textContent=luz?'Apagar lanterna':'Lanterna'}catch(e){$('#camLuz').hidden=true}});
+$('#camAbrir').addEventListener('click',abrirCam);
+$('#camFechar').addEventListener('click',fecharCam);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&!$('#cam').hidden)fecharCam()});
 
 setInterval(()=>{if(me&&abaAtual==='bipar'&&document.visibilityState==='visible')carregarHoje()},30000);
 }
